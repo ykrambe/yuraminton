@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createRoom, join, leave } from './rooms'
 
-const ask = (token: string, playerId?: string) => ({ token, playerId, name: 'Budi' })
+const ask = (token: string, playerId?: string) => ({ token, playerId, name: 'Budi', hand: 'kanan' })
 
 describe('room join', () => {
   it('rejects a wrong token or a missing room', () => {

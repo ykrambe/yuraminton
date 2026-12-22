@@ -1,12 +1,15 @@
 import express from 'express'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { Server, type Socket } from 'socket.io'
 import type { CreateReply, JoinReply, JoinRequest, MotionSample } from '../src/shared/protocol'
+import { addSample, finish, startRecording } from './recording'
 import { createRoom, join, leave, type Room } from './rooms'
 
 const PORT = Number(process.env.PORT) || 3000
 const dist = fileURLToPath(new URL('../dist', import.meta.url))
+const recordings = fileURLToPath(new URL('../recordings', import.meta.url))
 const rooms = new Map<string, Room>()
 
 const app = express()
@@ -31,7 +34,7 @@ const isNumbers = (v: unknown, keys: string[]) =>
   keys.every((k) => { const n = (v as Record<string, unknown>)[k]; return n === null || typeof n === 'number' })
 
 const isSample = (s: MotionSample) =>
-  typeof s === 'object' && s !== null && typeof s.seq === 'number' &&
+  typeof s === 'object' && s !== null && typeof s.seq === 'number' && typeof s.ts === 'number' &&
   isNumbers(s.orientation, ['alpha', 'beta', 'gamma']) &&
   (s.acceleration === null || isNumbers(s.acceleration, ['x', 'y', 'z'])) &&
   (s.rotationRate === null || isNumbers(s.rotationRate, ['alpha', 'beta', 'gamma']))
@@ -41,6 +44,16 @@ const sendState = (room: Room) =>
     'room:state',
     { players: room.players.map(({ socketId, ...p }) => ({ ...p, connected: socketId !== null })) },
   )
+
+async function saveRecording(room: Room): Promise<{ file: string; count: number } | null> {
+  const rec = room.recording
+  room.recording = undefined
+  const file = rec && finish(rec, new Date())
+  if (!rec || !file) return null
+  await mkdir(recordings, { recursive: true })
+  await writeFile(`${recordings}/${file.name}`, file.json)
+  return { file: file.name, count: rec.samples.length }
+}
 
 io.on('connection', (socket: Socket) => {
   // ngrok also connects from localhost, but it always adds x-forwarded-for.
@@ -74,12 +87,34 @@ io.on('connection', (socket: Socket) => {
 
   socket.on('controller:motion', (sample: MotionSample) => {
     const me = active()
-    if (me && isSample(sample)) io.to(me.room.hostId).volatile.emit('controller:motion', { playerId: me.playerId, sample })
+    if (!me || !isSample(sample)) return
+    if (me.room.recording) addSample(me.room.recording, sample)
+    io.to(me.room.hostId).volatile.emit('controller:motion', {
+      playerId: me.playerId,
+      hand: me.room.players.find((p) => p.playerId === me.playerId)!.hand,
+      sample,
+    })
   })
 
   socket.on('controller:calibrate', () => {
     const me = active()
     if (me) io.to(me.room.hostId).emit('controller:calibrate', { playerId: me.playerId })
+  })
+
+  // `hosted` is only ever set for the laptop, so a phone cannot write files.
+  socket.on('record:start', (label: string) => {
+    const player = hosted?.players[0]
+    if (hosted && player) hosted.recording = startRecording(label, player.hand) ?? undefined
+  })
+
+  socket.on('record:stop', async (ack: (r: { file: string; count: number } | null) => void) => {
+    if (!hosted || typeof ack !== 'function') return
+    ack(await saveRecording(hosted).catch((e) => (console.error(e), null)))
+  })
+
+  socket.on('swing:feedback', (msg: { playerId: string; power: number }) => {
+    const target = hosted?.players.find((p) => p.playerId === msg?.playerId)?.socketId
+    if (target) io.to(target).emit('swing:feedback', Number(msg.power) || 0)
   })
 
   socket.on('latency:echo', (msg: { playerId: string; t: number }) => {
@@ -88,6 +123,7 @@ io.on('connection', (socket: Socket) => {
   })
 
   socket.on('disconnect', () => {
+    if (hosted?.hostId === socket.id) saveRecording(hosted).catch(console.error)
     if (!joined) return
     leave(joined.room, socket.id)
     sendState(joined.room)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
-import type { JoinReply, MotionSample } from '../shared/protocol'
+import type { Hand, JoinReply, MotionSample } from '../shared/protocol'
 
 const socket = io({ autoConnect: false })
 const params = new URLSearchParams(location.search)
@@ -10,6 +10,7 @@ const idKey = `playerId:${code}`
 
 export default function Controller() {
   const [name, setName] = useState(sessionStorage.getItem('name') ?? '')
+  const [hand, setHand] = useState<Hand>((sessionStorage.getItem('hand') as Hand) ?? 'kanan')
   const [enabled, setEnabled] = useState(false)
   const [status, setStatus] = useState('')
   const [warning, setWarning] = useState('')
@@ -27,6 +28,7 @@ export default function Controller() {
       if (E.requestPermission && (await E.requestPermission()) !== 'granted') return setWarning('Izin sensor ditolak.')
     }
     sessionStorage.setItem('name', name)
+    sessionStorage.setItem('hand', hand)
 
     let motion: DeviceMotionEvent | undefined
     let seq = 0
@@ -46,6 +48,7 @@ export default function Controller() {
       const r = motion?.rotationRate
       const sample: MotionSample = {
         seq: ++seq,
+        ts: now,
         orientation: { alpha, beta, gamma },
         acceleration: a ? { x: a.x, y: a.y, z: a.z } : null,
         rotationRate: r ? { alpha: r.alpha, beta: r.beta, gamma: r.gamma } : null,
@@ -59,7 +62,7 @@ export default function Controller() {
     socket.on('connect', () => {
       socket.emit(
         'room:join',
-        { code, token, name, playerId: sessionStorage.getItem(idKey) ?? undefined },
+        { code, token, name, hand, playerId: sessionStorage.getItem(idKey) ?? undefined },
         (reply: JoinReply) => {
           if (!reply.ok) return setStatus(reply.error)
           sessionStorage.setItem(idKey, reply.playerId)
@@ -74,6 +77,8 @@ export default function Controller() {
     })
     // Half the round trip: an estimate that assumes both directions take equally long.
     socket.on('latency:echo', (t: number) => { latencyMs = (performance.now() - t) / 2 })
+
+    socket.on('swing:feedback', (power: number) => navigator.vibrate?.(40 + power)) // harder hit, longer buzz
 
     addEventListener('devicemotion', onMotion)
     addEventListener('deviceorientation', onOrientation)
@@ -106,6 +111,10 @@ export default function Controller() {
       {!enabled && (
         <>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama pemain" maxLength={20} />
+          <select value={hand} onChange={(e) => setHand(e.target.value as Hand)} aria-label="Tangan dominan">
+            <option value="kanan">Tangan kanan</option>
+            <option value="kiri">Tangan kiri (kidal)</option>
+          </select>
           <button onClick={enable}>Aktifkan sensor</button>
         </>
       )}

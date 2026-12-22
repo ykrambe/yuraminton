@@ -17,6 +17,14 @@ ngrok http 3000     # terminal 2
 
 `npm test` dan `npm run typecheck` untuk pemeriksaan.
 
+## Merekam sampel ayunan
+
+Di laptop, pilih jenisnya, tekan **Rekam**, tunggu hitungan mundur, ayunkan sekitar 10 kali dengan jeda 1-2 detik, lalu tekan **Stop**. File tersimpan di `recordings/`. Jenis `bukan` diisi sekitar 1 menit gerakan yang bukan pukulan (memindahkan HP, mengobrol, jalan).
+
+## Deteksi ayunan
+
+Setiap ayunan yang terdeteksi tampil di laptop (jenis dan kekuatan 0-100) dan HP bergetar. Ambang ada di `src/shared/swing.ts` (`TUNING`) dan diuji dengan memutar ulang file di `recordings/`. Arah untuk tangan kiri dicerminkan dari tangan kanan dan belum diuji.
+
 ## Daftar uji di HP
 
 - [ ] Scan sampai raket bergerak kurang dari 30 detik

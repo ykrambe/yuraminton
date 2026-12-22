@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import { Quaternion, type Group } from 'three'
 import { deviceQuaternion, relativeTo } from '../shared/orientation'
-import type { CreateReply, MotionSample, Player } from '../shared/protocol'
+import type { CreateReply, Hand, MotionSample, Player } from '../shared/protocol'
 import { p95 } from '../shared/stats'
+import { createDetector, type Swing } from '../shared/swing'
+import Recorder from './Recorder'
 
 type Feed = {
   sample?: MotionSample
@@ -57,6 +59,7 @@ export default function Host() {
   const [room, setRoom] = useState<CreateReply>()
   const [qr, setQr] = useState('')
   const [players, setPlayers] = useState<Player[]>([])
+  const [swing, setSwing] = useState<Swing & { count: number }>()
   const [view, setView] = useState({ sample: undefined as MotionSample | undefined, hz: 0, latency: null as number | null })
 
   useEffect(() => {
@@ -69,15 +72,25 @@ export default function Host() {
     socket.on('connect', create)
     socket.on('room:state', (s: { players: Player[] }) => setPlayers(s.players))
     let playerId = ''
-    socket.on('controller:motion', (msg: { playerId: string; sample: MotionSample }) => {
+    let detect = createDetector('kanan')
+    let swings = 0
+    socket.on('controller:motion', (msg: { playerId: string; hand: Hand; sample: MotionSample }) => {
       if (msg.playerId !== playerId) {
         playerId = msg.playerId
         feed.neutral = undefined
         feed.latencies = []
+        detect = createDetector(msg.hand)
+        swings = 0
+        setSwing(undefined)
       }
       const { sample } = msg
       feed.sample = sample
       feed.count++
+      const hit = detect(sample)
+      if (hit) {
+        setSwing({ ...hit, count: ++swings })
+        socket.emit('swing:feedback', { playerId, power: hit.power })
+      }
       const q = deviceQuaternion(sample.orientation)
       if (q) {
         feed.current = q
@@ -127,6 +140,10 @@ export default function Host() {
           <p key={p.playerId}>{p.name}: {p.connected ? 'tersambung' : 'terputus'}</p>
         ))}
         <p>{view.hz} Hz · latency p95 {view.latency === null ? '-' : `${view.latency.toFixed(0)} ms`}</p>
+        <p role="status" className="swing">
+          {swing ? <><strong>{swing.type}</strong> · kekuatan {swing.power} (#{swing.count})</> : 'Belum ada ayunan'}
+        </p>
+        <Recorder socket={socket} ready={players.some((p) => p.connected)} />
         <table>
           <tbody>
             {rows.map(([label, values]) => (
