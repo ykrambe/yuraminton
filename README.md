@@ -1,4 +1,4 @@
-# Motion Sports (POC)
+# Motion Sports v1.0.0
 
 HP Android sebagai raket, laptop sebagai layar. Konsep: [konsep-game-motion-sports.md](konsep-game-motion-sports.md).
 
@@ -17,9 +17,13 @@ ngrok http 3000     # terminal 2
 
 `npm test` dan `npm run typecheck` untuk pemeriksaan.
 
+## Bermain melawan bot
+
+Pilih tingkat, tekan **Mulai**, ayunkan HP untuk servis. Saat lingkaran di lapangan menutup dan berubah hijau, pukul. Lebih cepat dari itu mengarah silang, lebih lambat searah; smash yang terlambat menyangkut net. Sampai 7 poin. Aturan dan angka bot ada di `src/game/badminton.ts`.
+
 ## Merekam sampel ayunan
 
-Di laptop, pilih jenisnya, tekan **Rekam**, tunggu hitungan mundur, ayunkan sekitar 10 kali dengan jeda 1-2 detik, lalu tekan **Stop**. File tersimpan di `recordings/`. Jenis `bukan` diisi sekitar 1 menit gerakan yang bukan pukulan (memindahkan HP, mengobrol, jalan).
+Di laptop, buka **Alat uji**, pilih jenisnya, tekan **Rekam**, tunggu hitungan mundur, ayunkan sekitar 10 kali dengan jeda 1-2 detik, lalu tekan **Stop**. File tersimpan di `recordings/`. Jenis `bukan` diisi sekitar 1 menit gerakan yang bukan pukulan (memindahkan HP, mengobrol, jalan).
 
 ## Deteksi ayunan
 
